@@ -110,8 +110,6 @@ def list_products_by_category(category_name):
     rows = cur.fetchall()
     cur.close(); conn.close()
     return rows
-
-# ---------- NOTIFICATIONS ----------
 def unresolved_notification_exists(product_id):
     conn = get_conn()
     cur = conn.cursor(buffered=True)
@@ -147,8 +145,6 @@ def resolve_notification(notification_id):
     cur.execute("UPDATE notifications SET is_resolved=1 WHERE id=%s", (int(notification_id),))
     conn.commit()
     cur.close(); conn.close()
-
-# ---------- EMAIL (optional) ----------
 def send_email_alert(to_email, subject, body):
     SMTP_USER = os.getenv('ALERT_EMAIL')
     SMTP_PASS = os.getenv('ALERT_EMAIL_APP_PASS')
@@ -169,32 +165,23 @@ def send_email_alert(to_email, subject, body):
     except Exception as e:
         print("Failed to send email:", e)
         return False
-
-# ---------- STOCK UPDATE (with history) ----------
 def update_stock(product_id, new_stock, notify_email=None, changed_by="unknown"):
-    # enforce native types
     try:
         product_id = int(product_id)
         new_stock = int(new_stock)
     except Exception as e:
         raise ValueError(f"Invalid numeric input: {e}")
-
     conn = get_conn()
     cur = conn.cursor(buffered=True, dictionary=True)
-
     cur.execute("SELECT id, name, stock, min_stock FROM products WHERE id=%s", (product_id,))
     before = cur.fetchone()
     if not before:
         cur.close(); conn.close()
         raise ValueError("Product id not found")
-
     old_stock = int(before['stock']) if before['stock'] is not None else 0
     new_stock = max(0, new_stock)
-
     cur.execute("UPDATE products SET stock=%s WHERE id=%s", (new_stock, product_id))
     conn.commit()
-
-    # save history (if table exists)
     try:
         cur.execute("""
             INSERT INTO stock_history (product_id, old_stock, new_stock, changed_by)
@@ -203,13 +190,10 @@ def update_stock(product_id, new_stock, notify_email=None, changed_by="unknown")
         conn.commit()
     except Exception:
         conn.rollback()
-
-    # re-check
     cur.execute("SELECT id, name, stock, min_stock FROM products WHERE id=%s", (product_id,))
     row = cur.fetchone()
     cur.close()
     conn.close()
-
     if row and row['stock'] < row['min_stock']:
         msg = f"Low stock: {row['name']} — only {row['stock']} left (min {row['min_stock']})"
         if not unresolved_notification_exists(product_id):
@@ -218,8 +202,6 @@ def update_stock(product_id, new_stock, notify_email=None, changed_by="unknown")
                 send_email_alert(notify_email, "Low Stock Alert", msg)
         return True, msg
     return False, None
-
-# ---------- STOCK HISTORY ----------
 def get_stock_history(product_id, limit=200):
     conn = get_conn()
     cur = conn.cursor(buffered=True)
@@ -248,8 +230,6 @@ def get_all_history(limit=500):
     rows = cur.fetchall()
     cur.close(); conn.close()
     return rows
-
-# ---------- EXPIRY helpers ----------
 def set_product_expiry(product_id, expiry_date):
     if hasattr(expiry_date, 'isoformat'):
         ed = expiry_date.isoformat()
@@ -309,8 +289,6 @@ def get_products_with_expiry_range(date_from=None, date_to=None):
     rows = cur.fetchall()
     cur.close(); conn.close()
     return rows
-
-# ---------- EXPORT ----------
 def export_products_to_csv(path):
     import csv
     rows = list_products()
@@ -320,8 +298,6 @@ def export_products_to_csv(path):
         for r in rows:
             w.writerow(r)
     return path
-
-# ---------- UTILS ----------
 def get_latest_update_time():
     conn = get_conn()
     cur = conn.cursor(buffered=True)
